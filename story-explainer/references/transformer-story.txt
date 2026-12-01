@@ -1,0 +1,12 @@
+knock|When you ask ChatGPT or Claude a question,/a large language model, an LLM, writes the answer./Inside every one of them sits the same engine./It's called the Transformer.
+job|The Transformer has one job: guess the next word./Give it, "the cat sat on the",/and it guesses, "mat"./Add "mat", and guess again./Repeat that a few hundred times, and you have an answer.
+bank|To guess well, it must understand the words it already has./Take the word "bank"./Next to "river", it means the edge of the water./Next to "money", it means the place for your savings./A word's meaning lives in the words around it.
+old|Before the Transformer, models read like a line of people passing a note./One word at a time./Each word adds to the note, and hands it on./By the end of a long text, the start of the note has faded.
+idea|The obvious fix:/build a bigger model,/and buy more GPUs to train it.
+twist|But look closer./Word 500 cannot start until word 499 is done./The GPUs stand in a queue./One works. The rest wait.
+table|The Transformer's idea:/sit every word at one table, all at once./Each word looks at every other word, and takes what it needs./"Bank" looks at "river", and now it knows what it means.
+layers|This looking around is called attention./And it happens again and again, layer after layer./Each round, the words understand each other a little better./At the top, the last word makes the guess.
+scale|And here is why it changed everything./With every word handled at the same time,/the work splits across thousands of GPUs./So people could train far bigger models, on huge amounts of text.
+recipe|That's the recipe for an LLM./A Transformer./A mountain of text./And training: guess the next word, check the real one, adjust./Billions of times./The T in GPT stands for Transformer.
+why|Why did it win?/It trains fast, because every word goes at once./Far words don't fade, because any word can see any word./And it grows, because it's the same block, stacked.
+door|The Transformer./Every word looks at every word, all at once./That is what made LLMs possible.

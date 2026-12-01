@@ -19,7 +19,7 @@ Three skills in this repo — **grill-me**, **write-a-prd**, and **prd-to-plan**
 | [review-changes](review-changes/SKILL.md) | Review the latest changes against the project's documented guidelines. |
 | [repo-doc-maintainer](repo-doc-maintainer/SKILL.md) | Review recent changes and decide whether project-level documentation needs a high-level update. |
 | [ship-check](ship-check/SKILL.md) | Run the standard post-change validation flow (review-changes + repo-doc-maintainer) before final handoff. |
-| [story-explainer](story-explainer/SKILL.md) | Turn an article, issue, thread or codebase concept into a short animated story (beats, boxes, arrows, UML where it fits) that gives the big picture without telling everything. |
+| [story-explainer](story-explainer/SKILL.md) | Turn an article, issue, thread or codebase concept into an animated story film (beats, boxes, arrows, UML where it fits) told in captions over music, in a video-style player, that gives the big picture without telling everything. |
 | [hidden-state-machines](hidden-state-machines/SKILL.md) | Find the state machines a codebase never drew, model each in TLA+, let the TLC model checker walk every order of events, and confirm each finding in the code. _(Idea by Tobi Lütke, skill idea by Anton Zolotov.)_ |
 
 ## Structure
