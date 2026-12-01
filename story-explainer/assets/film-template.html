@@ -1,0 +1,516 @@
+<title>The Engine Inside Every LLM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Manrope:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Layout: a 1920×1080 film stage scaled to the window, a transport bar under it. Single dark look by design (a film).
+     Story metaphor: words seated at one table. Blue = the Transformer / good path, orange = the old way / the problem. */
+  :root { --ground:#0f121b; --main:#7cc4ff; --second:#e9edf5; --warn:#ff9f68; --green:#5fd39f;
+    --display:"Bricolage Grotesque", "Manrope", system-ui, sans-serif; --sans:"Manrope", system-ui, sans-serif; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace; color-scheme: dark; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--ground); color:var(--second); font-family:var(--sans); overflow:hidden; }
+  #wrap { position:fixed; inset:0 0 64px 0; cursor:pointer; user-select:none; }
+  #stage { position:absolute; left:50%; top:50%; width:1920px; height:1080px; transform-origin:center; overflow:hidden; border-radius:10px; background:var(--ground); box-shadow:0 30px 80px rgba(0,0,0,.45); }
+  .scene { position:absolute; inset:0; visibility:hidden; }
+  .scene.on { visibility:visible; }
+  .ground { position:absolute; inset:0; background:radial-gradient(80% 60% at 50% 108%, color-mix(in srgb, var(--main) 13%, var(--ground)), var(--ground)); }
+  .head { position:absolute; left:140px; top:56px; width:1640px; display:flex; flex-direction:column; gap:10px; margin:0; }
+  .kicker { margin:0; font-size:26px; letter-spacing:.14em; text-transform:uppercase; font-weight:700; color:var(--main); }
+  .line { margin:0; font-family:var(--display); font-size:78px; line-height:1.04; font-weight:800; letter-spacing:-.01em; }
+  .big { font-family:var(--display); font-size:150px; line-height:1; font-weight:800; letter-spacing:-.02em; margin:0; }
+  .box { position:absolute; box-sizing:border-box; border:3px solid color-mix(in srgb, var(--second) 42%, var(--ground)); border-radius:14px; background:color-mix(in srgb, var(--ground) 88%, var(--second)); display:flex; align-items:center; justify-content:center; text-align:center; font-weight:700; font-size:30px; line-height:1.15; padding:0 10px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  .box.blue { border-color:var(--main); color:var(--main); }
+  .box.hub { border-color:var(--main); background:color-mix(in srgb, var(--main) 18%, var(--ground)); }
+  .box.warn { border-color:var(--warn); color:var(--warn); }
+  .box.green { border-color:var(--green); color:var(--green); }
+  .box.dash { border-style:dashed; }
+  .tag { position:absolute; margin:0; font-family:var(--mono); font-size:24px; padding:6px 14px; border-radius:8px; background:color-mix(in srgb, var(--ground) 82%, var(--second)); color:var(--second); white-space:nowrap; }
+  .tag.warn { color:var(--warn); } .tag.blue { color:var(--main); } .tag.green { color:var(--green); }
+  .bubble { position:absolute; box-sizing:border-box; padding:18px 26px; border-radius:24px; background:var(--second); color:var(--ground); font-size:32px; font-weight:700; white-space:nowrap; }
+  .art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+  .cable { fill:none; stroke:color-mix(in srgb, var(--second) 50%, var(--ground)); stroke-width:6; stroke-linecap:round; stroke-linejoin:round; }
+  .cable.blue { stroke:var(--main); } .cable.warn { stroke:var(--warn); } .cable.green { stroke:var(--green); } .cable.thin { stroke-width:3; }
+  .cable.faint { stroke:var(--main); stroke-width:2.5; }
+  .ah { fill:color-mix(in srgb, var(--second) 50%, var(--ground)); } .ah.blue { fill:var(--main); } .ah.warn { fill:var(--warn); } .ah.green { fill:var(--green); }
+  .tabletop { position:absolute; box-sizing:border-box; border-radius:50%; border:2px solid color-mix(in srgb, var(--second) 18%, var(--ground)); background:radial-gradient(closest-side, color-mix(in srgb, var(--main) 10%, var(--ground)), color-mix(in srgb, var(--second) 5%, var(--ground))); }
+  .note { position:absolute; box-sizing:border-box; width:230px; height:84px; border-radius:10px; border:3px solid var(--warn); background:color-mix(in srgb, var(--warn) 14%, var(--ground)); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .note small { font-family:var(--mono); font-size:16px; color:color-mix(in srgb, var(--second) 60%, var(--ground)); }
+  .note b { font-size:26px; color:var(--second); white-space:nowrap; }
+  .gpu { position:absolute; box-sizing:border-box; border-radius:10px; border:3px solid color-mix(in srgb, var(--second) 35%, var(--ground)); background:color-mix(in srgb, var(--ground) 85%, var(--second)); display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px; font-weight:600; color:color-mix(in srgb, var(--second) 60%, var(--ground)); }
+  .gpu.on { border-color:var(--green); color:var(--ground); background:var(--green); box-shadow:0 0 24px color-mix(in srgb, var(--green) 50%, transparent); }
+  .gpu.idle { opacity:.35; }
+  .meter { position:absolute; height:14px; border-radius:7px; background:color-mix(in srgb, var(--second) 14%, var(--ground)); overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--main); width:0; }
+  .card { position:absolute; box-sizing:border-box; border-radius:18px; border:3px solid var(--main); background:color-mix(in srgb, var(--ground) 88%, var(--second)); padding:28px 30px; display:flex; flex-direction:column; gap:14px; }
+  .card b { font-family:var(--display); font-size:48px; line-height:1.05; font-weight:800; }
+  .card span { font-size:30px; color:color-mix(in srgb, var(--second) 72%, var(--ground)); }
+  .page { position:absolute; width:120px; height:16px; border-radius:3px; background:color-mix(in srgb, var(--second) 70%, var(--ground)); }
+  #cc { position:absolute; left:50%; bottom:34px; transform:translateX(-50%); max-width:1640px; text-align:center; font-size:36px; line-height:1.3; font-weight:700; color:var(--second); background:rgba(8,10,16,.78); padding:10px 26px; border-radius:10px; pointer-events:none; text-wrap:balance; }
+  #poster { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:22px; background:color-mix(in srgb, var(--ground) 55%, transparent); }
+  #poster span { width:170px; height:170px; border-radius:50%; display:grid; place-items:center; font-size:66px; padding-left:12px; box-sizing:border-box; color:var(--ground); background:var(--main); box-shadow:0 0 0 16px color-mix(in srgb, var(--main) 22%, transparent); }
+  #poster p { margin:0; font-family:var(--mono); font-size:30px; }
+  /* transport */
+  #controls { position:fixed; left:0; right:0; bottom:0; height:64px; box-sizing:border-box; display:flex; align-items:center; gap:10px;
+    padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-bottom:env(safe-area-inset-bottom, 0px);
+    background:color-mix(in srgb, var(--second) 6%, var(--ground)); border-top:1px solid color-mix(in srgb, var(--second) 12%, var(--ground)); font-size:14px; }
+  #controls button { font:inherit; font-weight:700; color:var(--second); background:color-mix(in srgb, var(--second) 12%, var(--ground)); border:0; border-radius:6px; height:36px; min-width:40px; padding:0 10px; cursor:pointer; flex:none; }
+  #controls button:hover { background:color-mix(in srgb, var(--second) 20%, var(--ground)); }
+  #controls button[aria-pressed="true"] { color:var(--main); }
+  #controls button:focus-visible, #track:focus-visible { outline:2px solid var(--main); outline-offset:2px; }
+  #btn-play { background:var(--main) !important; color:var(--ground) !important; min-width:48px !important; }
+  #time { font-family:var(--mono); font-size:13px; color:color-mix(in srgb, var(--second) 70%, var(--ground)); font-variant-numeric:tabular-nums; flex:none; }
+  #track { position:relative; flex:1; min-width:80px; height:30px; cursor:pointer; touch-action:none; }
+  #track::before { content:""; position:absolute; left:0; right:0; top:13px; height:4px; border-radius:2px; background:color-mix(in srgb, var(--second) 18%, var(--ground)); }
+  #fill { position:absolute; left:0; top:13px; height:4px; border-radius:2px; background:var(--main); width:0; }
+  #knob { position:absolute; top:8px; width:14px; height:14px; margin-left:-7px; border-radius:50%; background:var(--second); }
+  .tick { position:absolute; top:9px; width:2px; height:12px; margin-left:-1px; background:color-mix(in srgb, var(--second) 40%, var(--ground)); }
+  #tip { position:absolute; bottom:32px; transform:translateX(-50%); white-space:nowrap; font-family:var(--mono); font-size:12px; padding:4px 8px; border-radius:6px; background:var(--second); color:var(--ground); pointer-events:none; }
+  #chap { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:230px; flex:none; }
+  @media (max-width: 760px) { #chap, #btn-back, #btn-fwd, #time { display:none; } }
+</style>
+
+<div id="wrap">
+  <div id="stage">
+    <p id="cc" hidden></p>
+    <div id="poster"><span>▶</span><p id="poster-t">Play</p></div>
+  </div>
+</div>
+<div id="controls" role="group" aria-label="Film controls">
+  <button type="button" id="btn-play" aria-label="Play">▶</button>
+  <button type="button" id="btn-prevch" aria-label="Previous chapter" title="Previous chapter (,)">⏮</button>
+  <button type="button" id="btn-back" aria-label="Back 5 seconds" title="Back 5 s (←)">−5s</button>
+  <button type="button" id="btn-fwd" aria-label="Forward 5 seconds" title="Forward 5 s (→)">+5s</button>
+  <button type="button" id="btn-nextch" aria-label="Next chapter" title="Next chapter (.)">⏭</button>
+  <span id="time">0:00 / 0:00</span>
+  <div id="track" tabindex="0" role="slider" aria-label="Seek" aria-valuemin="0"><i id="fill"></i><b id="knob"></b><span id="tip" hidden></span></div>
+  <span id="chap"></span>
+  <button type="button" id="btn-cc" aria-pressed="true" title="Captions (C)">CC</button>
+  <button type="button" id="btn-mute" aria-pressed="true" title="Music (M)">Music on</button>
+  <button type="button" id="btn-full" title="Fullscreen (F)">⛶</button>
+</div>
+<audio id="vo" src="music.mp3" preload="auto"></audio>
+
+<script>
+const TIMING = [{"id": "knock", "start": 0.0, "dur": 15.32, "cues": [0.5, 3.88, 8.19, 11.88]}, {"id": "job", "start": 15.32, "dur": 17.46, "cues": [0.5, 4.19, 7.26, 9.4, 11.85]}, {"id": "bank", "start": 32.78, "dur": 19.94, "cues": [0.5, 4.81, 6.95, 10.95, 14.95]}, {"id": "old", "start": 52.72, "dur": 18.42, "cues": [0.5, 5.43, 7.88, 11.88]}, {"id": "idea", "start": 71.14, "dur": 8.84, "cues": [0.5, 2.33, 4.47]}, {"id": "twist", "start": 79.98, "dur": 13.77, "cues": [0.5, 2.33, 7.26, 10.02]}, {"id": "table", "start": 93.75, "dur": 16.25, "cues": [0.5, 2.33, 6.02, 10.64]}, {"id": "layers", "start": 110.0, "dur": 15.94, "cues": [0.5, 3.26, 6.95, 10.95]}, {"id": "scale", "start": 125.94, "dur": 15.94, "cues": [0.5, 3.57, 6.95, 10.02]}, {"id": "recipe", "start": 141.88, "dur": 18.95, "cues": [0.5, 3.88, 5.68, 7.82, 12.13, 13.96]}, {"id": "why", "start": 160.83, "dur": 15.63, "cues": [0.5, 2.64, 6.33, 10.64]}, {"id": "door", "start": 176.46, "dur": 12.97, "cues": [0.5, 2.3, 5.99]}];
+const LINES = [["When you ask ChatGPT or Claude a question,", "a large language model, an LLM, writes the answer.", "Inside every one of them sits the same engine.", "It's called the Transformer."], ["The Transformer has one job: guess the next word.", "Give it, \"the cat sat on the\",", "and it guesses, \"mat\".", "Add \"mat\", and guess again.", "Repeat that a few hundred times, and you have an answer."], ["To guess well, it must understand the words it already has.", "Take the word \"bank\".", "Next to \"river\", it means the edge of the water.", "Next to \"money\", it means the place for your savings.", "A word's meaning lives in the words around it."], ["Before the Transformer, models read like a line of people passing a note.", "One word at a time.", "Each word adds to the note, and hands it on.", "By the end of a long text, the start of the note has faded."], ["The obvious fix:", "build a bigger model,", "and buy more GPUs to train it."], ["But look closer.", "Word 500 cannot start until word 499 is done.", "The GPUs stand in a queue.", "One works. The rest wait."], ["The Transformer's idea:", "sit every word at one table, all at once.", "Each word looks at every other word, and takes what it needs.", "\"Bank\" looks at \"river\", and now it knows what it means."], ["This looking around is called attention.", "And it happens again and again, layer after layer.", "Each round, the words understand each other a little better.", "At the top, the last word makes the guess."], ["And here is why it changed everything.", "With every word handled at the same time,", "the work splits across thousands of GPUs.", "So people could train far bigger models, on huge amounts of text."], ["That's the recipe for an LLM.", "A Transformer.", "A mountain of text.", "And training: guess the next word, check the real one, adjust.", "Billions of times.", "The T in GPT stands for Transformer."], ["Why did it win?", "It trains fast, because every word goes at once.", "Far words don't fade, because any word can see any word.", "And it grows, because it's the same block, stacked."], ["The Transformer.", "Every word looks at every word, all at once.", "That is what made LLMs possible."]];
+(function () {
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const eo = x => 1 - Math.pow(1 - x, 3);
+  const eio = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const eob = (x, s) => { s = s || 1.5; return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); };
+  function h(html) { const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); return tpl.content.firstElementChild; }
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // ---- drawing kit ----
+  const K = {
+    head(s, kicker, line) { s.append(h('<div class="ground"></div>')); const w = h('<div class="head"><p class="kicker">' + kicker + '</p><h2 class="line">' + line + '</h2></div>'); s.append(w); return w; },
+    box(s, cls, x, y, w, hh, label, extra) { const el = h('<div class="box ' + cls + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + hh + 'px;' + (extra || '') + '">' + label + '</div>'); el._w = w; el._h = hh; s.append(el); return el; },
+    chip(s, word, cls, cx, cy, w, hh, fs) { w = w || 140; hh = hh || 68; return K.box(s, cls || '', cx - w / 2, cy - hh / 2, w, hh, word, 'font-size:' + (fs || 28) + 'px;padding:0 4px'); },
+    put(el, cx, cy) { el.style.left = (cx - el._w / 2) + 'px'; el.style.top = (cy - el._h / 2) + 'px'; },
+    tag(s, text, cls, x, y, extra) { const el = h('<p class="tag ' + (cls || '') + '" style="left:' + x + 'px;top:' + y + 'px;' + (extra || '') + '">' + text + '</p>'); el.style.opacity = 0; s.append(el); return el; },
+    art(s) { const v = h('<svg class="art" viewBox="0 0 1920 1080"></svg>'); s.append(v); return v; },
+    cable(svg, d, cls, arrow) {
+      const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', 'cable ' + (cls || '')); svg.append(p);
+      let len = 1000; try { len = p.getTotalLength(); } catch (e) {}
+      let head = null; if (arrow) { head = document.createElementNS(NS, 'polygon'); head.setAttribute('points', '0,-11 20,0 0,11'); head.setAttribute('class', 'ah ' + (cls || '').split(' ')[0]); svg.append(head); }
+      return { el: p, len, draw(k) {
+        k = clamp01(k); p.style.display = k > 0 ? '' : 'none';
+        p.style.strokeDasharray = len; p.style.strokeDashoffset = len * (1 - k);
+        if (head) { head.style.display = k > 0.08 ? '' : 'none'; const q = p.getPointAtLength(len * k), r = p.getPointAtLength(Math.max(0, len * k - 4)); head.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ') rotate(' + (Math.atan2(q.y - r.y, q.x - r.x) * 180 / Math.PI) + ')'); }
+      } };
+    },
+    arrow(svg, x1, y1, x2, y2, cls) { const m = (x1 + x2) / 2; return K.cable(svg, 'M' + x1 + ' ' + y1 + ' C' + m + ' ' + y1 + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2, cls, true); },
+    line(svg, x1, y1, x2, y2, cls) { return K.cable(svg, 'M' + x1 + ' ' + y1 + ' L' + x2 + ' ' + y2, cls, false); },
+    rise(el, t, t0, dy) { const k = eob(seg(t, t0, t0 + 0.6)); el.style.opacity = seg(t, t0, t0 + 0.2); el.style.transform = 'translateY(' + lerp(dy == null ? 50 : dy, 0, k) + 'px)'; },
+    pop(el, t, t0) { const k = eob(seg(t, t0, t0 + 0.5), 1.8); el.style.opacity = seg(t, t0, t0 + 0.15); el.style.transform = 'scale(' + lerp(0.4, 1, k) + ')'; },
+    fade(el, t, t0, out) { const k = eo(seg(t, t0, t0 + 0.4)) * (out == null ? 1 : 1 - eo(seg(t, out, out + 0.4))); el.style.opacity = k; return k; },
+    ring(i, n, cx, cy, rx, ry) { const a = Math.PI + 2 * Math.PI * i / n; return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) }; },
+    glow(el, on, col) { el.style.boxShadow = on ? '0 0 30px color-mix(in srgb, var(' + (col || '--main') + ') 55%, transparent)' : ''; },
+    // a table of words: the film's one picture
+    table(s, svg, words, R, w, hh, fs) {
+      const top = h('<div class="tabletop" style="left:' + (R.cx - R.rx * 0.74) + 'px;top:' + (R.cy - R.ry * 0.6) + 'px;width:' + (R.rx * 1.48) + 'px;height:' + (R.ry * 1.2) + 'px"></div>');
+      s.insertBefore(top, svg);
+      const pos = words.map((_, i) => K.ring(i, words.length, R.cx, R.cy, R.rx, R.ry));
+      const lines = []; for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) lines.push({ i, j, c: K.line(svg, pos[i].x, pos[i].y, pos[j].x, pos[j].y, 'faint') });
+      const chips = words.map((wd, i) => K.chip(s, wd, '', pos[i].x, pos[i].y, w, hh, fs));
+      return { top, pos, lines, chips };
+    }
+  };
+  const SCENES = {};
+  const scene = (id, def) => { SCENES[id] = def; };
+  const SENT = ['I', 'sat', 'by', 'the', 'river', 'bank', 'and', 'watched', 'the', 'boats'];
+  const RIVER = 4, BANK = 5;
+
+  // 1 · who's who: you, the LLM, the engine inside
+  scene('knock', {
+    init(s) {
+      s.append(h('<div class="ground"></div>'));
+      this.hd = h('<div class="head"><p class="kicker">How LLMs work, in one story</p><h2 class="line" style="font-size:96px">The engine inside every LLM</h2></div>'); s.append(this.hd);
+      this.svg = K.art(s);
+      this.q = h('<div class="bubble" style="left:140px;top:520px">your question</div>'); s.append(this.q);
+      this.llm = K.box(s, '', 620, 330, 760, 540, '', 'align-items:flex-start;justify-content:flex-start;padding:22px 30px;font-size:40px;font-family:var(--display);font-weight:800');
+      this.llm.innerHTML = 'LLM <span style="font-family:var(--mono);font-size:22px;font-weight:400;opacity:.7;margin:14px 0 0 18px">large language model</span>';
+      this.a = h('<div class="bubble" style="left:1520px;top:520px;background:var(--main)">the answer</div>'); s.append(this.a);
+      this.c1 = K.arrow(this.svg, 420, 556, 610, 556, ''); this.c2 = K.arrow(this.svg, 1386, 556, 1508, 556, 'blue');
+      this.T = K.table(s, this.svg, ['the', 'cat', 'sat', 'on', 'the', 'mat'], { cx: 1000, cy: 650, rx: 250, ry: 120 }, 96, 46, 22);
+      this.eng = K.tag(s, 'the Transformer', 'blue', 880, 790, 'font-size:28px');
+    },
+    render(t, c) {
+      this.hd.style.opacity = 1;
+      K.rise(this.q, t, c[0] + 0.2);
+      this.c1.draw(eo(seg(t, c[1], c[1] + 0.5))); K.rise(this.llm, t, c[1] + 0.2, 40);
+      this.c2.draw(eo(seg(t, c[1] + 1.6, c[1] + 2.1))); K.rise(this.a, t, c[1] + 2.0);
+      this.T.top.style.opacity = eo(seg(t, c[2] + 0.3, c[2] + 0.9));
+      this.T.chips.forEach((el, i) => K.pop(el, t, c[2] + 0.5 + i * 0.1));
+      this.T.lines.forEach(l => { l.c.draw(eo(seg(t, c[2] + 1.1, c[2] + 1.8))); l.c.el.style.opacity = 0.3; });
+      K.fade(this.eng, t, c[3] + 0.2);
+      K.glow(this.llm, t > c[3], '--main'); this.llm.classList.toggle('blue', t > c[3] + 0.2);
+    }
+  });
+
+  // 2 · its one job: guess the next word, then loop
+  scene('job', {
+    init(s) {
+      this.hd = K.head(s, 'Its one job', 'Guess the next word');
+      this.svg = K.art(s);
+      this.words = ['the', 'cat', 'sat', 'on', 'the'].map((w, i) => K.chip(s, w, '', 300 + i * 150, 360));
+      this.next = K.chip(s, 'mat', 'blue', 300 + 5 * 150, 360);
+      this.more = ['.', 'It', 'was', 'warm'].map((w, i) => K.chip(s, w, '', 300 + (6 + i) * 150, 360, 140, 68));
+      this.tf = K.box(s, 'hub', 640, 560, 420, 130, 'Transformer', 'font-size:36px;color:var(--main)');
+      this.down = K.arrow(this.svg, 600, 400, 760, 552, '');
+      const C = [['mat', 1], ['floor', 0.28], ['sofa', 0.16], ['moon', 0.03]];
+      this.cands = C.map((cd, i) => { const y = 520 + i * 62; const lab = h('<p class="tag" style="left:1150px;top:' + y + 'px;width:130px;text-align:right;box-sizing:border-box">' + cd[0] + '</p>'); const bar = h('<div style="position:absolute;left:1300px;top:' + (y + 6) + 'px;height:34px;border-radius:0 8px 8px 0;background:var(--main);opacity:' + (i ? 0.4 : 1) + ';width:' + Math.round(cd[1] * 360) + 'px;transform-origin:left"></div>'); s.append(lab, bar); return { lab, bar }; });
+      this.loop = K.cable(this.svg, 'M1060 650 C1120 820 300 820 280 420', 'blue', true);
+      this.lt = K.tag(s, 'add it, guess again', 'blue', 560, 820);
+      this.cnt = K.tag(s, '× a few hundred', 'blue', 1090, 820, 'font-size:30px');
+    },
+    render(t, c) {
+      this.words.forEach((el, i) => K.rise(el, t, c[1] + i * 0.15, 30));
+      this.down.draw(eo(seg(t, c[1] + 1.0, c[1] + 1.5))); K.rise(this.tf, t, c[0] + 0.6, 30);
+      this.cands.forEach((o, i) => { K.fade(o.lab, t, c[2] - 0.2 + i * 0.1); o.bar.style.opacity = (i ? 0.4 : 1) * seg(t, c[2] - 0.1 + i * 0.1, c[2] + 0.1 + i * 0.1); o.bar.style.transform = 'scaleX(' + eo(seg(t, c[2] + i * 0.1, c[2] + 0.6 + i * 0.1)) + ')'; });
+      // "mat" flies from the top candidate into the sentence
+      const k = eio(seg(t, c[3], c[3] + 0.9));
+      K.put(this.next, lerp(1215, 1050, k), lerp(546, 360, k) - Math.sin(k * Math.PI) * 80);
+      this.next.style.opacity = seg(t, c[2] + 0.3, c[2] + 0.5);
+      this.loop.draw(eo(seg(t, c[3] + 0.4, c[3] + 1.4))); K.fade(this.lt, t, c[3] + 1.0);
+      this.more.forEach((el, i) => K.pop(el, t, c[4] + 0.3 + i * 0.45));
+      K.fade(this.cnt, t, c[4] + 1.0);
+    }
+  });
+
+  // 3 · the thing it stands on: meaning lives in the other words
+  scene('bank', {
+    init(s) {
+      this.hd = K.head(s, 'What it must understand', 'A word means what its neighbours say');
+      this.svg = K.art(s);
+      this.solo = K.chip(s, 'bank', 'warn', 960, 520, 200, 90, 40);
+      this.q = K.tag(s, 'water? money?', 'warn', 860, 590);
+      const A = ['sat', 'by', 'the', 'river', 'bank'], B = ['put', 'money', 'in', 'the', 'bank'];
+      this.ra = A.map((w, i) => K.chip(s, w, w === 'river' ? 'green' : w === 'bank' ? 'warn' : '', 230 + i * 160, 420));
+      this.rb = B.map((w, i) => K.chip(s, w, w === 'money' ? 'blue' : w === 'bank' ? 'warn' : '', 230 + i * 160, 690));
+      this.la = K.cable(this.svg, 'M870 380 C850 300 730 300 710 380', 'green', true);
+      this.lb = K.cable(this.svg, 'M870 650 C850 520 410 520 390 650', 'blue', true);
+      this.ma = K.box(s, 'green', 1150, 380, 560, 80, '= the edge of the water', 'font-size:30px');
+      this.mb = K.box(s, 'blue', 1150, 650, 560, 80, '= a place for your savings', 'font-size:30px');
+      this.aa = K.arrow(this.svg, 940, 420, 1140, 420, 'green'); this.ab = K.arrow(this.svg, 940, 690, 1140, 690, 'blue');
+      this.rule = K.tag(s, 'meaning comes from the words around it', '', 600, 840, 'font-size:28px');
+    },
+    render(t, c) {
+      const gone = 1 - eo(seg(t, c[2] - 0.3, c[2]));
+      K.pop(this.solo, t, c[1]); this.solo.style.opacity = Math.min(parseFloat(this.solo.style.opacity), gone);
+      K.fade(this.q, t, c[1] + 0.8, c[2] - 0.4);
+      this.ra.forEach((el, i) => K.rise(el, t, c[2] + i * 0.1, 30));
+      this.la.draw(eo(seg(t, c[2] + 1.0, c[2] + 1.6))); this.aa.draw(eo(seg(t, c[2] + 1.6, c[2] + 2.0))); K.rise(this.ma, t, c[2] + 1.9, 20);
+      this.rb.forEach((el, i) => K.rise(el, t, c[3] + i * 0.1, 30));
+      this.lb.draw(eo(seg(t, c[3] + 1.0, c[3] + 1.6))); this.ab.draw(eo(seg(t, c[3] + 1.6, c[3] + 2.0))); K.rise(this.mb, t, c[3] + 1.9, 20);
+      K.fade(this.rule, t, c[4] + 0.3);
+    }
+  });
+
+  // 4 · before: a line passing a note, the start fades
+  const rowX = i => 230 + i * 162;
+  scene('old', {
+    init(s) {
+      this.hd = K.head(s, 'Before the Transformer', 'One word at a time, down a line');
+      this.svg = K.art(s);
+      this.chips = SENT.map((w, i) => K.chip(s, w, i === RIVER ? 'green' : '', rowX(i), 640, 146, 68));
+      this.links = SENT.slice(1).map((_, i) => K.arrow(this.svg, rowX(i) + 74, 640, rowX(i + 1) - 76, 640, 'warn thin'));
+      this.note = h('<div class="note"><small>the note</small><b>…</b></div>'); s.append(this.note); this.nb = this.note.querySelector('b');
+      this.t1 = K.tag(s, 'one word at a time', 'warn', 230, 740);
+      this.t2 = K.tag(s, '“river” has faded', 'warn', 1330, 740);
+      this.ghost = K.tag(s, 'in the papers: RNN', '', 230, 800, 'font-size:20px');
+    },
+    render(t, c) {
+      this.chips.forEach((el, i) => K.rise(el, t, c[0] + 0.4 + i * 0.08, 30));
+      const p = clamp01((t - c[1]) / (c[3] - c[1] + 1.2)) * 9, step = Math.floor(p), fr = eio(p - step);
+      const x = lerp(rowX(step), rowX(Math.min(9, step + 1)), fr);
+      this.note.style.left = (x - 115) + 'px'; this.note.style.top = '470px'; this.note.style.opacity = seg(t, c[1] - 0.2, c[1]);
+      this.links.forEach((l, i) => l.draw(eo(seg(p, i, i + 1))));
+      this.chips.forEach((el, i) => { if (i !== RIVER) el.classList.toggle('warn', Math.round(p) === i && t > c[1]); });
+      const past = p - RIVER;
+      this.nb.textContent = p < RIVER - 0.5 ? 'I sat by the…' : '…river…';
+      this.nb.style.opacity = past < 0 ? 1 : Math.max(0.1, 1 - 0.2 * past);
+      K.fade(this.t1, t, c[1] + 0.3); K.fade(this.ghost, t, c[2] + 0.4);
+      K.fade(this.t2, t, c[3] + 1.0);
+    }
+  });
+
+  // 5 · first idea: bigger model, more GPUs
+  scene('idea', {
+    init(s) {
+      this.hd = K.head(s, 'First idea', 'Bigger model, more GPUs');
+      this.svg = K.art(s);
+      this.m = K.box(s, 'warn', 760, 330, 400, 150, 'the old reader', 'font-size:34px;transform-origin:center');
+      this.g = Array.from({ length: 8 }, (_, i) => { const el = h('<div class="gpu" style="left:' + (390 + i * 150) + 'px;top:680px;width:120px;height:90px">GPU</div>'); s.append(el); return el; });
+      this.ln = this.g.map((_, i) => K.cable(this.svg, 'M960 545 C960 620 ' + (450 + i * 150) + ' 600 ' + (450 + i * 150) + ' 672', 'thin', false));
+    },
+    render(t, c) {
+      K.rise(this.m, t, c[0] + 0.2, 30);
+      const k = eob(seg(t, c[1], c[1] + 0.9), 1.4);
+      this.m.style.transform += ' scale(' + lerp(1, 1.45, k) + ')';
+      this.g.forEach((el, i) => { K.pop(el, t, c[2] + i * 0.12); el.classList.toggle('on', t > c[2] + 1.4); });
+      this.ln.forEach((l, i) => l.draw(eo(seg(t, c[2] + 0.4 + i * 0.08, c[2] + 0.9 + i * 0.08))));
+    }
+  });
+
+  // 6 · look closer: the queue
+  scene('twist', {
+    init(s) {
+      this.hd = K.head(s, 'Look closer', 'The GPUs wait in line');
+      this.svg = K.art(s);
+      const L = [['word 1', 220], ['word 2', 430], ['…', 640], ['word 499', 1180], ['word 500', 1440]];
+      this.w = L.map((a, i) => K.chip(s, a[0], i === 4 ? 'warn' : '', a[1] + 80, 360, 170, 70, 26));
+      this.dots = h('<p style="position:absolute;left:820px;top:330px;margin:0;font-size:44px;letter-spacing:.3em;color:color-mix(in srgb, var(--second) 40%, var(--ground))">· · · · ·</p>'); s.append(this.dots);
+      this.ar = [[385, 425], [595, 635], [1095, 1175], [1355, 1435]].map(a => K.arrow(this.svg, a[0], 360, a[1], 360, 'warn thin'));
+      this.wait = K.tag(s, 'can’t start until 499 is done', 'warn', 1180, 420);
+      this.g = Array.from({ length: 8 }, (_, i) => { const el = h('<div class="gpu" style="left:' + (300 + i * 170) + 'px;top:650px;width:130px;height:96px">GPU</div>'); s.append(el); return el; });
+      this.t1 = K.tag(s, 'working', 'green', 302, 770);
+      this.t2 = K.tag(s, 'waiting', '', 1030, 770);
+    },
+    render(t, c) {
+      this.w.forEach((el, i) => K.rise(el, t, c[0] + 0.2 + i * 0.15, 30)); K.fade(this.dots, t, c[0] + 0.6);
+      this.ar.forEach((a, i) => a.draw(eo(seg(t, c[1] + i * 0.3, c[1] + 0.4 + i * 0.3))));
+      K.glow(this.w[4], t > c[1] + 1.2, '--warn'); K.fade(this.wait, t, c[1] + 1.4);
+      this.g.forEach((el, i) => { K.rise(el, t, c[2] + i * 0.08, 30); el.classList.toggle('on', i === 0 && t > c[3]); el.classList.toggle('idle', i > 0 && t > c[3] + 0.8); });
+      K.fade(this.t1, t, c[3] + 0.2); K.fade(this.t2, t, c[3] + 1.0);
+    }
+  });
+
+  // 7 · the real answer: one table, all at once
+  const R7 = { cx: 960, cy: 600, rx: 560, ry: 230 };
+  scene('table', {
+    init(s) {
+      this.hd = K.head(s, 'The Transformer’s idea', 'One table, every word at once');
+      this.svg = K.art(s);
+      this.T = K.table(s, this.svg, SENT, R7, 140, 66, 28);
+      this.hot = K.line(this.svg, this.T.pos[BANK].x, this.T.pos[BANK].y, this.T.pos[RIVER].x, this.T.pos[RIVER].y, 'green');
+      this.mean = K.tag(s, 'bank = the edge of the water', 'green', 760, 580, 'font-size:28px');
+    },
+    render(t, c) {
+      const k = eio(seg(t, c[1], c[1] + 1.4));
+      this.T.chips.forEach((el, i) => { K.put(el, lerp(rowX(i), this.T.pos[i].x, k), lerp(640, this.T.pos[i].y, k)); el.style.opacity = seg(t, 0, 0.3); });
+      this.T.top.style.opacity = eo(seg(t, c[1] + 0.6, c[1] + 1.4));
+      const dim = 1 - 0.6 * seg(t, c[3], c[3] + 0.5);
+      this.T.lines.forEach((l, n) => { l.c.draw(eo(seg(t, c[2] + n * 0.03, c[2] + 0.4 + n * 0.03))); l.c.el.style.opacity = 0.35 * dim; });
+      this.hot.draw(eo(seg(t, c[3] + 0.3, c[3] + 0.9)));
+      this.T.chips[BANK].classList.toggle('warn', t < c[3] + 1.4); this.T.chips[BANK].classList.toggle('green', t >= c[3] + 1.4);
+      this.T.chips[RIVER].classList.toggle('green', t >= c[3] + 0.3);
+      K.fade(this.mean, t, c[3] + 1.6);
+    }
+  });
+
+  // 8 · name it: attention, then layer after layer
+  scene('layers', {
+    init(s) {
+      this.hd = K.head(s, 'This is called attention', 'Then again, layer after layer');
+      this.name = K.box(s, 'hub', 140, 420, 360, 110, 'attention', 'font-family:var(--display);font-size:52px;color:var(--main)');
+      this.nt = K.tag(s, 'every word looks at every word', 'blue', 140, 550, 'font-size:20px');
+      this.layers = [0, 1, 2, 3].map(n => {
+        const y = 760 - n * 130;
+        const el = K.box(s, '', 700, y, 700, 100, '', 'justify-content:space-between;padding:0 26px;font-size:26px');
+        el.innerHTML = '<span>layer ' + (n + 1) + '</span>';
+        const m = h('<div class="meter" style="position:relative;width:300px"><i></i></div>'); el.append(m);
+        return { el, fill: m.firstChild, y };
+      });
+      this.pill = K.box(s, 'hub', 1460, 0, 300, 70, 'the words', 'font-size:26px;border-radius:999px');
+      this.guess = h('<div class="bubble" style="left:1460px;top:220px;background:var(--main)">next word →</div>'); s.append(this.guess);
+    },
+    render(t, c) {
+      K.pop(this.name, t, c[0] + 0.3); K.fade(this.nt, t, c[0] + 0.9);
+      this.layers.forEach((o, n) => K.rise(o.el, t, c[1] + 0.3 + n * 0.3, 30));
+      const p = eio(seg(t, c[2] - 0.2, c[3] + 0.2)), y = lerp(775, 385, p);
+      this.pill.style.top = y + 'px'; this.pill.style.opacity = seg(t, c[1] + 1.2, c[1] + 1.5);
+      this.layers.forEach((o, n) => {
+        const passed = y < o.y + 30;
+        o.el.classList.toggle('blue', y < o.y + 100 && y + 70 > o.y && t > c[2] - 0.2);
+        o.fill.style.width = (passed ? 25 * (n + 1) : 0) + '%'; o.fill.style.transition = 'width .5s';
+      });
+      K.rise(this.guess, t, c[3] + 0.8, 20);
+    }
+  });
+
+  // 9 · why it changed everything: all at once → thousands of GPUs → bigger models
+  scene('scale', {
+    init(s) {
+      this.hd = K.head(s, 'Why it changed everything', 'All at once means all the GPUs work');
+      this.chips = SENT.map((w, i) => K.chip(s, w, '', rowX(i), 330, 146, 60, 26));
+      this.grid = [];
+      for (let r = 0; r < 5; r++) for (let q = 0; q < 18; q++) { const el = h('<div class="gpu" style="left:' + (160 + q * 62) + 'px;top:' + (440 + r * 62) + 'px;width:52px;height:52px;font-size:0;border-width:2px;border-radius:7px"></div>'); s.append(el); this.grid.push(el); }
+      this.gt = K.tag(s, 'thousands of GPUs, all busy', 'green', 160, 760);
+      this.model = K.box(s, 'hub', 1470, 440, 290, 290, 'bigger model', 'font-size:34px;color:var(--main);transform-origin:center bottom');
+      this.pages = Array.from({ length: 9 }, (_, i) => { const el = h('<div class="page" style="left:' + (1320 + (i % 2) * 14) + 'px;top:' + (712 - i * 18) + 'px"></div>'); s.append(el); return el; });
+      this.pt = K.tag(s, 'huge amounts of text', '', 1300, 770);
+    },
+    render(t, c) {
+      this.chips.forEach((el, i) => { K.rise(el, t, c[0] + 0.2 + i * 0.05, 20); el.classList.toggle('blue', t > c[1] + 0.3); K.glow(el, t > c[1] + 0.3 && t < c[2] + 0.4); });
+      this.grid.forEach((el, i) => { el.style.opacity = seg(t, c[2] - 0.6 + (i % 18) * 0.02, c[2] - 0.3 + (i % 18) * 0.02); el.classList.toggle('on', t > c[2] + 0.3 + ((i * 37) % 11) * 0.04); });
+      K.fade(this.gt, t, c[2] + 1.0);
+      K.rise(this.model, t, c[3] + 0.2, 30); this.model.style.transform += ' scale(' + lerp(0.6, 1, eob(seg(t, c[3] + 0.4, c[3] + 1.4), 1.3)) + ')';
+      this.pages.forEach((el, i) => K.rise(el, t, c[3] + 1.2 + i * 0.1, 20)); K.fade(this.pt, t, c[3] + 2.2);
+    }
+  });
+
+  // 10 · the recipe
+  scene('recipe', {
+    init(s) {
+      this.hd = K.head(s, 'The recipe', 'How you get an LLM');
+      this.svg = K.art(s);
+      this.c1 = K.box(s, 'hub', 140, 330, 400, 200, '', 'flex-direction:column;gap:6px;font-size:36px;color:var(--main)'); this.c1.innerHTML = 'Transformer<span style="font-size:20px;font-family:var(--mono);font-weight:400;color:var(--second);opacity:.7">the table</span>';
+      this.p1 = h('<p class="big" style="position:absolute;left:570px;top:350px;font-size:100px;color:color-mix(in srgb, var(--second) 50%, var(--ground))">+</p>'); s.append(this.p1);
+      this.c2 = K.box(s, '', 660, 330, 400, 200, '', 'flex-direction:column;gap:6px;font-size:36px'); this.c2.innerHTML = 'a mountain of text<span style="font-size:20px;font-family:var(--mono);font-weight:400;opacity:.7">books · web · code</span>';
+      this.p2 = h('<p class="big" style="position:absolute;left:1090px;top:350px;font-size:100px;color:color-mix(in srgb, var(--second) 50%, var(--ground))">+</p>'); s.append(this.p2);
+      this.c3 = K.box(s, 'green', 1180, 330, 600, 200, 'training', 'font-size:36px');
+      this.steps = ['guess the next word', 'check the real one', 'adjust'].map((w, i) => K.box(s, '', 1180 + i * 0, 580 + i * 84, 600, 66, w, 'font-size:26px;font-weight:600'));
+      this.loop = K.cable(this.svg, 'M1790 780 C1860 780 1860 612 1790 612', 'green', true);
+      this.bn = K.tag(s, '× billions', 'green', 1560, 860, 'font-size:32px');
+      this.gpt = h('<p class="big" style="position:absolute;left:140px;top:600px;font-size:200px;letter-spacing:.06em">GP<span style="color:var(--main)">T</span></p>'); s.append(this.gpt);
+      this.gt = K.tag(s, 'T = Transformer', 'blue', 420, 840, 'font-size:32px');
+    },
+    render(t, c) {
+      K.rise(this.c1, t, c[1]); K.fade(this.p1, t, c[2] - 0.2); K.rise(this.c2, t, c[2]); K.fade(this.p2, t, c[3] - 0.2); K.rise(this.c3, t, c[3]);
+      this.steps.forEach((el, i) => K.rise(el, t, c[3] + 1.0 + i * 0.6, 20));
+      this.loop.draw(eo(seg(t, c[4] - 0.4, c[4] + 0.4))); K.pop(this.bn, t, c[4] + 0.2);
+      K.pop(this.gpt, t, c[5]); K.fade(this.gt, t, c[5] + 1.2);
+    }
+  });
+
+  // 11 · why it won
+  scene('why', {
+    init(s) {
+      this.hd = K.head(s, 'Why it won', 'Three reasons');
+      const C = [['Trains fast', 'every word goes at once'], ['Far words don’t fade', 'any word can see any word'], ['It grows', 'the same block, stacked']];
+      this.cards = C.map((x, i) => { const el = h('<div class="card" style="left:' + (140 + i * 560) + 'px;top:360px;width:520px;height:280px"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'); s.append(el); return el; });
+    },
+    render(t, c) { this.cards.forEach((el, i) => K.rise(el, t, c[i + 1], 50)); }
+  });
+
+  // 12 · the door
+  scene('door', {
+    init(s) {
+      s.append(h('<div class="ground"></div>'));
+      this.svg = K.art(s);
+      this.T = K.table(s, this.svg, SENT, { cx: 960, cy: 700, rx: 480, ry: 150 }, 110, 46, 22);
+      this.hot = K.line(this.svg, this.T.pos[BANK].x, this.T.pos[BANK].y, this.T.pos[RIVER].x, this.T.pos[RIVER].y, 'green');
+      this.end = h('<div style="position:absolute;left:140px;top:140px;width:1640px;display:flex;flex-direction:column;align-items:center;gap:26px;text-align:center"><h2 class="big">The Transformer</h2><p style="margin:0;font-size:44px;font-weight:700;color:color-mix(in srgb, var(--second) 85%, var(--ground))">Every word looks at every word, all at once.<br>That is what made LLMs possible.</p></div>'); s.append(this.end);
+      this.credit = h('<p style="position:absolute;left:0;right:0;top:960px;margin:0;text-align:center;font-family:var(--mono);font-size:20px;color:color-mix(in srgb, var(--second) 45%, var(--ground))">Music: “Inspired” by Kevin MacLeod (incompetech.com), CC BY 4.0</p>'); s.append(this.credit);
+      this.b = this.end.querySelector('.big'); this.sub = this.end.querySelector('p');
+    },
+    render(t, c) {
+      K.pop(this.b, t, c[0]); this.sub.style.opacity = eo(seg(t, c[1], c[1] + 0.6));
+      this.T.top.style.opacity = 0.8 * eo(seg(t, c[1], c[1] + 0.8));
+      this.T.chips.forEach((el, i) => { el.style.opacity = seg(t, c[1] + 0.2 + i * 0.05, c[1] + 0.5 + i * 0.05); el.style.borderWidth = '2px'; });
+      this.T.lines.forEach(l => { l.c.draw(eo(seg(t, c[1] + 0.6, c[1] + 1.4))); l.c.el.style.opacity = 0.16; });
+      this.hot.draw(eo(seg(t, c[2], c[2] + 0.6)));
+      this.T.chips[BANK].classList.toggle('green', t > c[2] + 0.4); this.T.chips[RIVER].classList.toggle('green', t > c[2] + 0.4);
+      this.credit.style.opacity = eo(seg(t, c[2] + 1, c[2] + 1.6));
+    }
+  });
+
+  // ---- the player: the narration track is the clock ----
+  const NAMES = { knock: 'Who’s who', job: 'Guess the next word', bank: 'Meaning from neighbours', old: 'Before: one at a time', idea: 'First idea', twist: 'The GPUs wait', table: 'One table, all at once', layers: 'Attention, layer by layer', scale: 'Why it changed everything', recipe: 'The recipe for an LLM', why: 'Why it won', door: 'The Transformer' };
+  const BEATS = TIMING.map(b => Object.assign({ name: NAMES[b.id] }, b));
+  const TOTAL = BEATS[BEATS.length - 1].start + BEATS[BEATS.length - 1].dur;
+  const CUES = []; BEATS.forEach((b, i) => b.cues.forEach((c, k) => CUES.push({ at: b.start + c, text: LINES[i][k] })));
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), wrap = $('wrap'), poster = $('poster'), cc = $('cc'), vo = $('vo');
+  const btnPlay = $('btn-play'), btnMute = $('btn-mute'), btnCC = $('btn-cc'), timeEl = $('time'), chapEl = $('chap'), track = $('track'), fill = $('fill'), knob = $('knob'), tip = $('tip');
+  const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  $('poster-t').textContent = 'Play · ' + fmt(TOTAL) + ' · ' + BEATS.length + ' chapters';
+  track.setAttribute('aria-valuemax', String(Math.round(TOTAL)));
+  const boxes = BEATS.map(() => { const box = h('<div class="scene"></div>'); stage.insertBefore(box, cc); return box; });
+  BEATS.forEach((b, i) => { SCENES[b.id].init(boxes[i]); SCENES[b.id].render(0, b.cues); });
+  BEATS.forEach(b => { if (b.start > 0) { const tk = h('<i class="tick"></i>'); tk.style.left = (100 * b.start / TOTAL) + '%'; track.insertBefore(tk, fill); } });
+
+  let T = 0, playing = false, started = false, cur = -1, last = performance.now(), ccOn = true, dragging = false, wasPlaying = false;
+  const beatAt = x => { for (let i = BEATS.length - 1; i >= 0; i--) if (x >= BEATS[i].start) return i; return 0; };
+  function draw() {
+    const i = beatAt(Math.min(T, TOTAL - 0.001));
+    if (i !== cur) { cur = i; boxes.forEach((b, k) => b.classList.toggle('on', k === cur)); chapEl.textContent = (cur + 1) + ' · ' + BEATS[cur].name; }
+    const b = BEATS[cur];
+    SCENES[b.id].render(started ? T - b.start : b.dur, b.cues);
+    let line = ''; for (const q of CUES) { if (q.at <= T + 0.05) line = q.text; else break; }
+    cc.textContent = line; cc.hidden = !ccOn || !started || !line || b.id === 'door';
+    const p = 100 * T / TOTAL; fill.style.width = p + '%'; knob.style.left = p + '%';
+    timeEl.textContent = fmt(T) + ' / ' + fmt(TOTAL); track.setAttribute('aria-valuenow', String(Math.round(T)));
+  }
+  function setPlaying(v) {
+    if (v && !started) { started = true; poster.hidden = true; T = 0; }
+    if (v && T >= TOTAL - 0.05) T = 0;
+    playing = v; last = performance.now();
+    btnPlay.textContent = playing ? '❚❚' : '▶'; btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    if (playing) { try { vo.currentTime = T; } catch (e) {} const pr = vo.play(); if (pr && pr.catch) pr.catch(() => {}); } else vo.pause();
+    draw();
+  }
+  function seek(x) {
+    if (!started) { started = true; poster.hidden = true; }
+    T = Math.max(0, Math.min(TOTAL, x)); try { vo.currentTime = T; } catch (e) {} draw();
+  }
+  function chapter(d) { const i = beatAt(T); const tgt = d < 0 && T - BEATS[i].start > 1.5 ? i : i + d; seek(BEATS[Math.max(0, Math.min(BEATS.length - 1, tgt))].start); }
+  function toggleMute() { vo.muted = !vo.muted; btnMute.textContent = vo.muted ? 'Music off' : 'Music on'; btnMute.setAttribute('aria-pressed', String(!vo.muted)); }
+  function toggleCC() { ccOn = !ccOn; btnCC.setAttribute('aria-pressed', String(ccOn)); draw(); }
+
+  const xToT = e => { const r = track.getBoundingClientRect(); return TOTAL * clamp01((e.clientX - r.left) / r.width); };
+  track.addEventListener('pointerdown', e => { dragging = true; wasPlaying = playing; if (playing) { playing = false; vo.pause(); } track.setPointerCapture(e.pointerId); seek(xToT(e)); });
+  track.addEventListener('pointermove', e => { const x = xToT(e), r = track.getBoundingClientRect(); tip.textContent = fmt(x) + ' · ' + BEATS[beatAt(Math.min(x, TOTAL - 0.001))].name; tip.style.left = (e.clientX - r.left) + 'px'; tip.hidden = false; if (dragging) seek(x); });
+  track.addEventListener('pointerleave', () => { tip.hidden = true; });
+  const endDrag = () => { if (!dragging) return; dragging = false; if (wasPlaying) setPlaying(true); };
+  track.addEventListener('pointerup', endDrag); track.addEventListener('pointercancel', endDrag);
+
+  btnPlay.addEventListener('click', () => setPlaying(!playing));
+  $('btn-back').addEventListener('click', () => seek(T - 5));
+  $('btn-fwd').addEventListener('click', () => seek(T + 5));
+  $('btn-prevch').addEventListener('click', () => chapter(-1));
+  $('btn-nextch').addEventListener('click', () => chapter(1));
+  btnMute.addEventListener('click', toggleMute); btnCC.addEventListener('click', toggleCC);
+  $('btn-full').addEventListener('click', () => { const el = document.documentElement; if (document.fullscreenElement) { document.exitFullscreen && document.exitFullscreen(); } else if (el.requestFullscreen) { el.requestFullscreen().catch(() => {}); } });
+  wrap.addEventListener('click', () => setPlaying(!playing));
+  document.addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === ' ' || e.key === 'k' || e.key === 'K') { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') { e.preventDefault(); seek(T - 5); }
+    else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') { e.preventDefault(); seek(T + 5); }
+    else if (e.key === ',' || e.key === 'PageUp') { e.preventDefault(); chapter(-1); }
+    else if (e.key === '.' || e.key === 'PageDown') { e.preventDefault(); chapter(1); }
+    else if (e.key === 'Home') { e.preventDefault(); seek(0); }
+    else if (e.key === 'm' || e.key === 'M') toggleMute();
+    else if (e.key === 'c' || e.key === 'C') toggleCC();
+    else if (e.key === 'f' || e.key === 'F') $('btn-full').click();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
+  vo.addEventListener('ended', () => { if (playing) { T = TOTAL; setPlaying(false); } });
+
+  function fit() { const s = Math.min((wrap.clientWidth - 24) / 1920, (wrap.clientHeight - 16) / 1080); stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')'; }
+  window.addEventListener('resize', fit); fit(); draw();
+  (function loop(now) {
+    if (playing && !dragging) {
+      // the music is the clock when it is playing; otherwise run on the wall clock
+      if (!vo.paused && !vo.seeking && vo.readyState >= 2) T = vo.currentTime; else T += Math.min(0.1, (now - last) / 1000);
+      if (T >= TOTAL) { T = TOTAL; setPlaying(false); }
+      draw();
+    }
+    last = now; requestAnimationFrame(loop);
+  })(performance.now());
+})();
+</script>

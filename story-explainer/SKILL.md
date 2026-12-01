@@ -5,13 +5,14 @@ description: Turn any complex thing — an article, a GitHub issue or PR, a desi
 
 # Story explainer
 
-The promise: after ninety seconds the viewer is no longer scared of the thing, is not overwhelmed, and
+The promise: after the shortest film the job allows (section 1b), the viewer is no longer scared of the thing, is not overwhelmed, and
 is curious enough to open the source and dig. That is a different job from summarising. A summary
 tries to lose nothing. A story deliberately leaves most of it out and keeps the few parts a
 person needs to build a mental model they can hang the rest on later.
 
-The output is an animated film of beats (boxes, arrows, a few words on screen) rendered as a
-Motion artifact, with a fallback to a click-to-advance page. The user watches; they do not read.
+The output is always the same: an animated story film of beats (boxes, arrows, a few words on
+screen) with the story told in captions at the bottom and music underneath, in a video-style player
+(see section 5; `assets/film-template.html` is the reference). The user watches; they do not read.
 The reader to design for is a junior who joined today and will sit in the meeting where this is
 shown. They should be able to follow it AND form an opinion at the end.
 
@@ -30,6 +31,39 @@ Fetch the whole thing before deciding anything. Half-read sources produce confid
 
 Write raw notes to a scratch file as you go (actors, dates, numbers, names, the sentence where the
 problem is stated, the sentence where the answer is stated). Never show these notes to the user.
+
+## 1b. Weigh it, then ask only what is missing
+
+A viewer's focus is limited, and they spend it fully only when something matters to them. Every
+film spends that focus, so its length follows **what the user has to do with the thing**, never how big the source
+is. A long noisy PR the user only needs to know about is a short film; a short dense RFC the user
+must decide on is a longer one.
+
+Pick one mode before writing a single beat:
+
+| Mode | The user will… | Film | Ends on |
+|------|----------------|------|---------|
+| **Know** | not decide, build or own anything; just stop being lost | about 90 s, at most 6 beats, hard cap 120 s | the one line to carry away |
+| **Decide** | choose between options, approve, or reject | 2–3 min | the options side by side and what each costs |
+| **Build / own** | implement, maintain, or answer for it | a 90 s overview chapter that gives the whole shape on its own, then deep chapters (one per part) that can be skipped; up to the 300 s player limit, else two films | the shape, then the risk that stays |
+
+Infer the mode from the source and the context, don't ask for it: a ticket assigned to the user or
+"I have to build this" is Build/own; an RFC, a proposal, an option list, a PR to review is Decide;
+a link shared out of curiosity, an article, "what is this" is Know. Only ask when two modes are
+genuinely equally likely.
+
+Then list what you are missing, and keep only the gaps whose answer would **change the film**
+(which beats exist, what the end card says, which parts get depth). Typical real gaps: the
+constraint a decision hinges on, which part the user will own, what the user already knows so you
+can skip it. Not gaps: anything the source answers, style preferences (fixed by section 5),
+audience (section 8 default).
+
+Asking is friction, so the default is **zero questions**: put the mode and the one assumption that
+matters in a single line, and build. Ask only when a guess would make the film **wrong** for the
+user (the wrong decision framed, the wrong part deep-dived), not merely less tailored. Then ask
+that one thing (two at most), with your best guess as the default so "yes" is a full answer
+("You'll own the webhook side, not the dashboard. Right?"). Use AskUserQuestion. Never a
+questionnaire; never a question you could answer by reading more.
 
 ## 2. Find the story before you find the pictures
 
@@ -63,11 +97,12 @@ What makes a story land is what you leave out. Hold to this, or the viewer gets 
   is a patch panel; a queue is a kitchen pass; a cache is a corner shop; a consensus protocol is a
   committee that must agree before writing in the ledger. Pick what the subject's own people would
   say, never a generic "journey" or "puzzle pieces".
-- **As many beats as the topic needs, and no more.** A small idea is seven beats; a design review
-  with five findings and two decisions may be sixteen. The count comes from the story, never from
-  a target. Each beat is eight to sixteen seconds and has ONE subject and ONE thing that happens
-  to it; if a beat needs two things to happen, split it. The only hard limit is the player's:
-  a film over 300 seconds will not load, so past about twenty beats, cut or make two films.
+- **The mode sets the length (section 1b), the source never stretches it.** Five findings in a
+  Know film are one beat ("five things break, one matters"), not five. Each beat is eight to
+  sixteen seconds and has ONE subject and ONE thing that happens to it; if a beat needs two things
+  to happen, split it, and if splitting breaks the mode's length, cut a beat instead. In a
+  Build/own film the first chapter must stand alone: a viewer who stops at 90 s has the whole
+  shape. The player's hard limit: a film over 300 seconds will not load; make two films.
 - **New names arrive one at a time.** A beat may introduce at most one new named thing, and only
   when the beat is about it. The seven-things cap above is for a short film; a longer film earns
   more names, but never two in one beat and never one the story does not use again.
@@ -80,7 +115,8 @@ What makes a story land is what you leave out. Hold to this, or the viewer gets 
 
 ## 4. The beat template
 
-Use this arc by default; drop or merge beats to fit the source, never pad to nine.
+Use this arc by default; drop or merge beats to fit the mode, never pad to nine. A Know film is
+usually knock, today, twist, shape, door. A Decide film keeps "first idea" and ends on the options.
 
 | # | Role | What is on screen | Words |
 |---|------|-------------------|-------|
@@ -106,7 +142,8 @@ The metaphor enters in beat 1 and is still on screen in beat 10. A metaphor that
 middle is decoration; one that frames the knock and the door is how the viewer remembers the thing.
 
 A worked example with every beat's actual on-screen content is in `references/worked-example.md`.
-Read it once before your first film; it shows how little text a beat carries.
+Read it once before your first film; it shows how little text a beat carries and how captions
+carry the story.
 
 ## 4b. UML, in the film's own style
 
@@ -158,38 +195,73 @@ Rules that keep it a story and not a spec dump:
 
 ## 5. Render it
 
-**Preferred: a Motion film.** Call the Artifact tool's `quickstart` with intent `other`; when the
-result lists a Motion type, create the film from its `type_url` and follow the type's own
-instructions. Decide the look yourself (never ask the three style questions when you are running
-unattended, and even with a user present, prefer one short line stating your pick): a dark ground
-for a meeting screen, one accent for "good", one warning hue for "broken", a mono face for
-identifiers. Length is what the beats need (state it in your one line), not the type's default.
-Each beat is one scene with one subject; the end card holds three seconds or more.
+**Always the same format: a story film with captions and music**, built from
+`assets/film-template.html`. That file is a finished, approved film (the Transformer story, 12
+beats, 3:09); open it, keep its player, its look and its kit, and replace only the story. Do not
+reach for a Motion type, a click-to-advance page, slides or a still page: the user asked for this
+one format every time.
 
-The film's chapters are the beats, so the presenter can pause and jump between them.
+What the format is, so you keep it intact:
 
-**Fallback: a click-to-advance page**, when there is no Motion type, or the user wants to control
-the pace by clicking. `assets/clicker-template.html` is a working presenter (a 1920×1080 stage
-scaled to the window, click / Space / arrows to advance, each beat a scene with `init` and
-`render(t)`): replace its scenes with yours and publish it as a plain artifact. The scene code
-style is the same as a Motion scene, so a film can be ported to it in minutes.
+- **A 1920×1080 stage** scaled to the window, dark ground, one accent (blue) for "good" and the
+  new way, one warning hue (orange) for "broken" and the old way, green for "understood", a mono
+  face for identifiers.
+- **The story is told by captions**: one short spoken-style sentence at a time in a band at the
+  bottom of the stage (`#cc`), while the animation above acts it out. The captions ARE the
+  narration, so write them like a person telling the story aloud ("Take the word 'bank'."), not
+  like slide titles. Each beat also has a kicker + a title line (at most eight words) at the top.
+- **Music, no voice.** A calm instrumental bed under the whole film, cut to the film's length
+  with a fade in and a five-second fade out. Never add a voice-over unless the user asks for one.
+  Use a CC BY track (Kevin MacLeod / incompetech.com tracks work; if the user has a local music
+  library, pick from it) and put the credit line on the end card.
+- **A real player** under the stage: play/pause, a draggable scrubber with one tick per chapter
+  and a hover tip, −5 s / +5 s, previous/next chapter, Music on/off (M), captions on/off (C),
+  fullscreen (F). Clicking the stage toggles play. The music track is the clock while it plays.
+  A poster with a play button covers the first frame until the first play.
+- **Every scene is `init(s)` + `render(t, c)`**, where `c` is the list of that beat's caption start
+  times. Key every animation to a caption (`c[1] + 0.4`), never to a hard-coded second, so the
+  picture moves when the words say it. `render` must be a pure function of `t`: the viewer scrubs.
 
-Either way, draw mechanisms: where data flows, which box talks to which, what changes between the
-before and the after. A box labelled "cache" says less than the arrow that disappears when the
-cache is removed.
+The build, in order:
+
+1. Write the story file, one line per beat: `<beat id>|<caption>/<caption>/…`
+   (`references/transformer-story.txt` is the reference).
+2. Copy `assets/film-template.html`, replace its scenes with yours (same ids as the story file),
+   update `NAMES` (the chapter titles) and the `<title>`.
+3. Run `python3 assets/build-film.py story.txt film.html <music.mp3> <out dir>`. It paces the
+   captions for reading, writes `TIMING` and `LINES` into the film, and cuts `music.mp3`.
+4. Look once: open the page headless (Playwright), click the scrubber to the last half second of
+   every chapter, screenshot, tile the shots into a sheet and read it. Fix overlaps, then publish
+   the page with `files: {"music.mp3": …}`.
+
+Traps this format already hit, each fixed in the template; keep the fixes when you edit:
+
+- An SVG path drawn with `style.visibility = 'visible'` shows through a hidden scene. Show and
+  hide drawn cables with `display`, never `visibility`.
+- Any element in the transport row that changes width (the chapter name) moves the scrubber
+  under the pointer and seeks to the wrong time. Give it a fixed width.
+- Hide the captions on the end card: they repeat its line and cover the music credit.
+- The artifact host serves `.mp3`, `.wav`, `.ogg`, not `.m4a`.
+
+Draw mechanisms: where data flows, which box talks to which, what changes between the before and
+the after. A box labelled "cache" says less than the arrow that disappears when the cache is removed.
 
 ## 6. What you reply
 
 The user asked to understand, not to read. Keep the reply to this:
 
 1. One line and the link. If the artifact is private, say the audience cannot open it until shared.
-   One more line at most on how to watch it (it starts muted, the chapters are the beats).
+   One more line at most on how to watch it (it plays with music and captions; the chapters are the beats).
 2. **Three doors** — three lines, each a precise pointer into the source (section, file, comment,
    figure) and why it is worth opening.
 3. **What this story skips** — one line, honest, so nobody mistakes the film for the whole truth.
 
-Under two hundred words in all. No beat list, no summary, no restating the source. If the user
-asks for the beats, give them.
+No quiz after the film. If the user says "grill me" or "test me", ask three short questions on what
+they need to act (the hinge of the decision, the part that breaks, the cost taken on); a question
+they can't answer means the film missed that point, so fix the beat.
+
+Under two hundred words in all. No beat list, no summary, no restating
+the source. If the user asks for the beats, give them.
 
 ## 7. Honesty
 
@@ -204,7 +276,8 @@ The film will be shown to people who were not in this conversation. So:
 
 ## 8. Audience knob
 
-Default audience: a junior who joined today. If the user names another ("for the CEO", "for the
+Default audience: the user, watching alone, with the mode from section 1b. When the film is for a
+meeting or a colleague, design for a junior who joined today instead. If the user names another ("for the CEO", "for the
 on-call engineer", "for my mum"), keep the arc and change three things: which seven things are
 named, which metaphor is native to them, and how technical the tags are. The budget does not grow.
 
